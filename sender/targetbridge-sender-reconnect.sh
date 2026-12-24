@@ -28,9 +28,9 @@ SESSION=( 10.0.0.2 1  10.0.0.3 2 )     # receiver IP -> saved session index (1-i
 RECEIVERS=( 10.0.0.2 10.0.0.3 )
 LOCAL_IP=10.0.0.1                       # the sender's own bridge address
 PRESET=smooth1440p60
-WAKE_GAP=90                             # run gap > this (s) ~= woke from sleep
-MAX_ATTEMPTS=6                          # give up a reachable-but-unconnectable receiver after this many polls
-RETRY_SPACING=15                        # min seconds between connect attempts (each URL opens a sender window)
+WAKE_GAP=90                             # run gap > this (s) ~= woke from sleep; keep above the plist StartInterval (60)
+MAX_ATTEMPTS=6                          # give up a reachable-but-unconnectable receiver after this many connect attempts (one per 60s poll)
+RETRY_SPACING=15                        # min seconds between connect attempts (each URL opens a sender window); only bites if polls run closer together than this
 
 DIR="$HOME/Library/Application Support/targetbridge-sender-reconnect"
 LOG="$DIR/reconnect.log"

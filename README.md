@@ -43,7 +43,7 @@ ssh receiver-a 'launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.targ
 
 ## Sender reconnect
 
-`com.targetbridge.sender-reconnect` polls every 5 seconds and fires the `targetbridge://connect` URL per receiver, independently, so a single dropped display recovers on its own. It reconnects a receiver when:
+`com.targetbridge.sender-reconnect` polls every 60 seconds (`StartInterval` 60) and fires the `targetbridge://connect` URL per receiver, independently, so a single dropped display recovers on its own. It reconnects a receiver when:
 
 - **its link becomes available**: that receiver's reachability goes from no to yes (reseat, replug, link restored), or
 - **the sender wakes from sleep**: detected as a gap between polls, and only if that receiver was connected before sleeping.
@@ -52,10 +52,18 @@ Tracking each receiver separately matters because the sender's `bridge0` stays a
 
 It respects a deliberate disconnect: turning a display off in the sender leaves its link reachable, so there is no reachability edge and no reconnect, and the wake path is gated on "was connected before". It only fires connect when the peer is actually reachable (so it cannot hit `nw error 49 / EADDRNOTAVAIL` by connecting before the address exists) and the stream is down, with bounded retries that stop the instant the stream is up. This replaces TargetBridge's native `autoRestartOnWake`, which the URL-scheme docs flag as unreliable, so leave that off.
 
+The slow poll is deliberate: every run is a launchd job start and exit, and a 5 second interval made that constant background churn. It has costs:
+
+- **Recovery is not instant.** After a replug or a wake, a display can take up to 60 seconds to start reconnecting, plus about 10 seconds for the connection itself.
+- **A quick replug can be missed.** If a link drops and returns between two polls, the script never sees it go down. The dropped stream then looks like a deliberate disconnect and the display stays off. Leave the cable out for more than 60 seconds, or reconnect by hand with the one-liner under [Notes](#notes).
+- **A disconnect just after an automatic reconnect can be undone.** Until the next poll confirms the stream is up, the reconnect still counts as pending. Turn the display off again after that poll.
+
+A sleep is recognised when the gap between polls exceeds `WAKE_GAP` (90 seconds). If you change `StartInterval`, keep it well below `WAKE_GAP`. A receiver that is reachable but will not connect gets `MAX_ATTEMPTS` (6) tries, one per poll, so the script gives up after about 6 minutes.
+
 Two upstream behaviours it works around:
 
 - **Duplicate sender instances.** Firing a connect URL while the sender is still registering with LaunchServices can launch a second instance, and each instance streams its own audio, which you hear as an echo. The script launches the sender explicitly first and reaps extra instances on every poll, keeping the one that owns the established streams.
-- **Window pile-up.** Every `targetbridge://` URL delivered to a running sender opens another main window. When everything is down anyway, the sender is quit and relaunched bare so the pile resets, and retries are spaced at least 15 seconds apart.
+- **Window pile-up.** Every `targetbridge://` URL delivered to a running sender opens another main window. When everything is down anyway, the sender is quit and relaunched bare so the pile resets, and retries are spaced at least 15 seconds apart (in practice one per 60 second poll).
 
 Configure the receivers at the top of `sender/targetbridge-sender-reconnect.sh`:
 

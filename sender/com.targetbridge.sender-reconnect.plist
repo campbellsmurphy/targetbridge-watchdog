@@ -10,7 +10,7 @@
         <string>__HOME__/bin/targetbridge-sender-reconnect.sh</string>
     </array>
     <key>StartInterval</key>
-    <integer>5</integer>
+    <integer>60</integer>
     <key>RunAtLoad</key>
     <true/>
     <key>ProcessType</key>
