@@ -4,7 +4,8 @@
 
 - `com.targetbridge.sender-reconnect` `StartInterval` goes from 5 to 60. Each poll is a launchd job start and exit, and one every 5 seconds was needless churn for launchd and anything monitoring its jobs. Re-run `sender/install-sender.sh` to pick it up.
 - **Cost:** a replug or wake can take up to 60 seconds to start bringing a display back.
-- **Cost:** a link that drops and returns between two polls is not noticed, and the display stays off until a longer unplug or a manual reconnect. The same gap existed at 5 seconds but was rarely hit.
+- **New drop trigger:** a receiver that was connected at the previous poll is reconnected if its stream is down while its link is up and the sender is running. Without it, a cable replugged between two polls shows no reachability edge and the display stays off. That was rare at 5 seconds and is easy to hit at 60.
+- **Behaviour change:** pressing Stop in the sender no longer keeps a display off. Quit TargetBridge instead.
 - `WAKE_GAP` (90), `RETRY_SPACING` (15) and `MAX_ATTEMPTS` (6) are unchanged. A normal 60 second gap is not read as a wake. Retries now land one per poll, so giving up takes about 6 minutes instead of about 80 seconds.
 
 ## 2026-09-03: Public release

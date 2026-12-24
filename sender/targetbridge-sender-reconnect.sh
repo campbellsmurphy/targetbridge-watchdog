@@ -9,11 +9,13 @@
 #   - its Thunderbolt link becomes available (reachability no->yes edge: reseat /
 #     replug / link restored), regardless of prior state (a reseat should bring
 #     the display back), or
+#   - its stream dropped while the link is up and the sender is running, AND it was
+#     connected at the previous poll. This catches a replug quicker than the poll,
+#     which shows no reachability edge, or
 #   - the sender wakes from sleep AND that receiver was connected before sleeping.
 #
-# Respects a manual disconnect: turning a display off in the sender leaves its link
-# reachable, so there is no reachability edge and no reconnect. The wake path is
-# gated on "was connected before" for the same reason.
+# Pressing Stop in the sender looks the same as a dropped stream, so it does not
+# keep a display off. Quitting the sender does: the drop path needs it running.
 #
 # Guarded: only fires connect when the peer is actually reachable (so it can never
 # hit nw error 49 / EADDRNOTAVAIL from connecting before the address exists) and
@@ -73,6 +75,9 @@ gap=$(( now - last_run ))
 woke=0; [[ $gap -gt $WAKE_GAP ]] && woke=1
 [[ $woke -eq 1 ]] && log "long run gap (${gap}s), treating as wake"
 
+# Checked once, before the loop can quit or relaunch the sender itself.
+pgrep -x TargetBridge >/dev/null && sender_running=1 || sender_running=0
+
 did_restart=0
 for ip in $RECEIVERS; do
   sess=${SESSION[$ip]}
@@ -90,6 +95,9 @@ for ip in $RECEIVERS; do
       pend=1
     elif [[ $woke -eq 1 && "$desired" == yes ]]; then
       log "$ip: woke and was connected -> reconnecting (session $sess)"
+      pend=1
+    elif [[ $sender_running -eq 1 && "$desired" == yes ]]; then
+      log "$ip: stream dropped with link up -> reconnecting (session $sess)"
       pend=1
     fi
     [[ $pend -eq 1 ]] && fresh=1
@@ -133,11 +141,11 @@ for ip in $RECEIVERS; do
     fi
   fi
 
-  # ---- remember desired state (for wake gating / respecting manual off) ----
+  # ---- remember desired state (for the drop and wake triggers) ----
   if [[ "$s" == yes ]]; then
     desired=yes
   elif [[ "$r" == yes && $pend -eq 0 ]]; then
-    desired=no          # stream down while link up and not reconnecting = manual off
+    desired=no          # sender quit, or gave up: stay off until the stream is seen up or the link returns
   fi                    # link down or reconnect pending: leave desired unchanged
 
   wr "reach.$ip" "$r"
